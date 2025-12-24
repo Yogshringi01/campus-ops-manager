@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - CampusOps Manager</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .urgent { border-left: 4px solid #dc3545 !important; }
+        .opportunity-card { 
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .opportunity-card:hover { 
+            transform: translateY(-5px);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+        }
+        .stats-card { 
+            background: linear-gradient(45deg, #667eea, #764ba2); 
+            color: white;
+        }
+        .nav-link {
+            transition: all 0.3s ease;
+        }
+        .nav-link:hover {
+            background-color: rgba(255,255,255,0.1);
+        }
+        .application-badge {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/dashboard">
+                <i class="fas fa-university"></i> CampusOps Manager
+            </a>
+           <div class="navbar-nav ms-auto">
+    <span class="navbar-text me-3">
+        <i class="fas fa-user"></i> {{ username }} ({{ role|title }})
+    </span>
+    <a class="nav-link" href="/dashboard">Dashboard</a>
+    <a class="nav-link" href="/opportunities">Opportunities</a>
+    <a class="nav-link" href="/announcements">Announcements</a>
+    <a class="nav-link" href="/profile">Profile</a>  <!-- ADD THIS LINE -->
+    {% if role in ['admin', 'coordinator'] %}
+    <a class="nav-link" href="/admin/dashboard">Admin</a>
+    {% endif %}
+    <a class="nav-link" href="/logout">Logout</a>
+</div>        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <!-- Welcome Section -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <h1 class="card-title">
+                            <i class="fas fa-tachometer-alt"></i> Dashboard
+                        </h1>
+                        <p class="card-text">Welcome back, {{ username }}! Here's what's happening.</p>
+                        
+                        <!-- Statistics Cards -->
+                        <div class="row">
+                            <div class="col-md-3 mb-3">
+                                <div class="card stats-card">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-bullseye"></i> Opportunities</h5>
+                                        <h3>{{ opportunities|length }}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-success text-white">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-bullhorn"></i> Announcements</h5>
+                                        <h3>{{ announcements|length }}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                            {% if role in ['coordinator', 'admin'] %}
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-warning text-dark">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-list"></i> Pending Apps</h5>
+                                        <h3>{{ application_stats.pending if application_stats else 0 }}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-warning text-dark">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-bell"></i> Urgent</h5>
+                                        <h3>{{ opportunities|selectattr("is_urgent")|list|length }}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-info text-white">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-user"></i> Role</h5>
+                                        <h3>{{ role|title }}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin/Coordinator Quick Actions -->
+        {% if role in ['admin', 'coordinator'] %}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-warning">
+                    <div class="card-header bg-warning text-dark">
+                        <h5 class="mb-0"><i class="fas fa-user-shield"></i> Coordinator Tools</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            <div class="col-md-3">
+                                <button class="btn btn-success w-100" data-bs-toggle="modal" data-bs-target="#announcementModal">
+                                    <i class="fas fa-bullhorn"></i> Create Announcement
+                                </button>
+                            </div>
+                            <div class="col-md-3">
+                                <button class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#opportunityModal">
+                                    <i class="fas fa-plus"></i> Post Opportunity
+                                </button>
+                            </div>
+                            <div class="col-md-3">
+                                <button class="btn btn-info w-100" onclick="viewApplications(); markNotificationsAsRead();">
+                                    <i class="fas fa-list"></i> View Applications
+                                    {% if application_stats and application_stats.pending > 0 %}
+                                    <span class="badge bg-danger application-badge ms-1">{{ application_stats.pending }}</span>
+                                    {% endif %}
+                                </button>
+                            </div>
+                            {% if role == 'admin' %}
+                            <div class="col-md-3">
+                                <a href="/admin/dashboard" class="btn btn-dark w-100">
+                                    <i class="fas fa-crown"></i> Admin Dashboard
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Urgent Announcements -->
+        {% set urgent_announcements = announcements|selectattr("priority", "equalto", "urgent")|list %}
+        {% if urgent_announcements %}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-danger">
+                    <div class="card-header bg-danger text-white">
+                        <h5 class="mb-0"><i class="fas fa-exclamation-triangle"></i> Urgent Announcements</h5>
+                    </div>
+                    <div class="card-body">
+                        {% for announcement in urgent_announcements %}
+                        <div class="alert alert-danger urgent">
+                            <h6>{{ announcement.title }}</h6>
+                            <p class="mb-1">{{ announcement.message }}</p>
+                            <small class="text-muted">
+                                Expires: {{ announcement.expires_at.strftime('%Y-%m-%d %H:%M') }}
+                            </small>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Recent Opportunities -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-bullseye"></i> Recent Opportunities</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            {% for opportunity in opportunities %}
+                            <div class="col-md-6 col-lg-4 mb-3">
+                                <div class="card opportunity-card h-100 {% if opportunity.is_urgent %}border-danger{% endif %}">
+                                    <div class="card-body">
+                                        <h6 class="card-title">
+                                            {{ opportunity.title }}
+                                            {% if opportunity.is_urgent %}
+                                            <span class="badge bg-danger">URGENT</span>
+                                            {% endif %}
+                                        </h6>
+                                        <p class="card-text">
+                                            <small class="text-muted">
+                                                <i class="fas fa-building"></i> {{ opportunity.organizer }}<br>
+                                                <i class="fas fa-tag"></i> {{ opportunity.type|title }}<br>
+                                                <i class="fas fa-clock"></i> {{ opportunity.deadline }}
+                                            </small>
+                                        </p>
+                                        <p class="card-text small">{{ opportunity.description[:100] }}...</p>
+                                    </div>
+                                    <div class="card-footer">
+                                        {% if role == 'student' %}
+                                        <button class="btn btn-sm btn-success w-100" onclick="applyOpportunity({{ opportunity.id }})">
+                                            <i class="fas fa-paper-plane"></i> Apply Now
+                                        </button>
+                                        {% else %}
+                                        <small class="text-muted">Type: {{ opportunity.type|title }}</small>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="col-12">
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle"></i> No active opportunities at the moment.
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI Natural Language Search -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-primary">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-robot"></i> AI Smart Search</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-info">
+                            <i class="fas fa-lightbulb"></i> <strong>Ask in plain English:</strong> "Find hackathons about AI" or "Show me internship opportunities"
+                        </div>
+                        
+                        <div class="input-group mb-3">
+                            <input type="text" class="form-control" id="aiSearchInput" 
+                                   placeholder="Ask me anything about opportunities...">
+                            <button class="btn btn-warning" type="button" onclick="processNaturalLanguageQuery()">
+                                <i class="fas fa-search"></i> AI Search
+                            </button>
+                        </div>
+                        
+                        <div class="mt-2">
+                            <small class="text-muted">
+                                <strong>Try asking:</strong> 
+                                "hackathons about AI", "workshops next week", "urgent opportunities", 
+                                "internships for developers", "google events"
+                            </small>
+                        </div>
+                        
+                        <!-- AI Results -->
+                        <div id="aiResults" class="mt-3" style="display: none;">
+                            <div class="card">
+                                <div class="card-header bg-success text-white">
+                                    <h6 class="mb-0"><i class="fas fa-magic"></i> AI Found These Opportunities</h6>
+                                </div>
+                                <div class="card-body" id="aiResultsContent">
+                                    <!-- Results populated by JavaScript -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-rocket"></i> Quick Actions</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2">
+                            <div class="col-md-3 mb-2">
+                                <a href="/opportunities" class="btn btn-outline-primary w-100">
+                                    <i class="fas fa-search"></i> Browse Opportunities
+                                </a>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <a href="/announcements" class="btn btn-outline-info w-100">
+                                    <i class="fas fa-bullhorn"></i> View Announcements
+                                </a>
+                            </div>
+                            {% if role == 'student' %}
+                            <div class="col-md-3 mb-2">
+                                <button class="btn btn-outline-warning w-100" onclick="showMyApplications()">
+                                    <i class="fas fa-list"></i> My Applications
+                                </button>
+                            </div>
+                            {% endif %}
+                            <div class="col-md-3 mb-2">
+                                <a href="https://joinsuperset.com" target="_blank" class="btn btn-outline-dark w-100">
+                                    <i class="fas fa-external-link-alt"></i> Superset Portal
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals for Admin/Coordinator -->
+    {% if role in ['admin', 'coordinator'] %}
+    <!-- Create Announcement Modal -->
+    <div class="modal fade" id="announcementModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create Announcement</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="announcementForm">
+                        <div class="mb-3">
+                            <label class="form-label">Title</label>
+                            <input type="text" class="form-control" name="title" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Message</label>
+                            <textarea class="form-control" name="message" rows="3" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Priority</label>
+                            <select class="form-select" name="priority" required>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                                <option value="urgent">Urgent</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="createAnnouncement()">Create Announcement</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Opportunity Modal -->
+    <div class="modal fade" id="opportunityModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Post New Opportunity</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="opportunityForm">
+                        <div class="mb-3">
+                            <label class="form-label">Title</label>
+                            <input type="text" class="form-control" name="title" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Type</label>
+                            <select class="form-select" name="type" required>
+                                <option value="hackathon">Hackathon</option>
+                                <option value="workshop">Workshop</option>
+                                <option value="internship">Internship</option>
+                                <option value="job">Job Opportunity</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Organizer</label>
+                            <input type="text" class="form-control" name="organizer" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <textarea class="form-control" name="description" rows="3" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Deadline</label>
+                            <input type="text" class="form-control" name="deadline" value="30th Nov 2024" required>
+                        </div>
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" name="is_urgent">
+                            <label class="form-check-label">Mark as Urgent</label>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="createOpportunity()">Post Opportunity</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <footer class="bg-light text-center py-3 mt-5">
+        <div class="container">
+            <p class="mb-0">CampusOps Manager - Phase 2 Full-Stack Demo</p>
+            <small class="text-muted">Role: {{ role|title }} | User: {{ username }}</small>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    // Load notification count when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        loadNotificationCount();
+    });
+
+    // AI Search Functionality
+    function processNaturalLanguageQuery() {
+        const query = document.getElementById('aiSearchInput').value.toLowerCase().trim();
+        const resultsContainer = document.getElementById('aiResults');
+        const resultsContent = document.getElementById('aiResultsContent');
+        
+        if (!query) {
+            alert("Please enter your question about opportunities!");
+            return;
+        }
+        
+        // Show loading state
+        resultsContent.innerHTML = `
+            <div class="text-center">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2">🤖 AI is analyzing your question...</p>
+            </div>
+        `;
+        resultsContainer.style.display = 'block';
+        
+        // Fetch AI results
+        fetch('/ai_search?q=' + encodeURIComponent(query))
+            .then(response => response.json())
+            .then(data => {
+                displayAIResults(data, query);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                resultsContent.innerHTML = '<div class="alert alert-danger">Error processing your request</div>';
+            });
+    }
+
+    function displayAIResults(opportunities, originalQuery) {
+        const resultsContent = document.getElementById('aiResultsContent');
+        
+        if (opportunities.length === 0) {
+            resultsContent.innerHTML = `
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i> 
+                    No opportunities found for "${originalQuery}". Try different keywords.
+                </div>
+            `;
+            return;
+        }
+        
+        let html = `
+            <div class="alert alert-success">
+                <i class="fas fa-robot"></i> 
+                <strong>AI understood:</strong> "${originalQuery}"
+                <br><small>Found ${opportunities.length} matching opportunities</small>
+            </div>
+            <div class="row">
+        `;
+        
+        opportunities.forEach(opp => {
+            html += `
+                <div class="col-md-6 mb-3">
+                    <div class="card h-100 ${opp.is_urgent ? 'border-danger' : ''}">
+                        <div class="card-body">
+                            <h6>${opp.title} ${opp.is_urgent ? '<span class="badge bg-danger">URGENT</span>' : ''}</h6>
+                            <p class="text-muted small">
+                                <i class="fas fa-building"></i> ${opp.organizer}<br>
+                                <i class="fas fa-tag"></i> ${opp.type}<br>
+                                <i class="fas fa-clock"></i> ${opp.deadline}
+                            </p>
+                            <p class="small">${opp.description}</p>
+                        </div>
+                        <div class="card-footer">
+                            ${'{{ role }}' === 'student' ? `
+                            <button class="btn btn-sm btn-success w-100" onclick="applyOpportunity(${opp.id})">
+                                <i class="fas fa-paper-plane"></i> Apply Now
+                            </button>
+                            ` : `
+                            <small class="text-muted">Type: ${opp.type}</small>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        
+        html += `</div>`;
+        resultsContent.innerHTML = html;
+    }
+
+    // Admin/Coordinator Functions
+    function createAnnouncement() {
+        const form = document.getElementById('announcementForm');
+        const formData = new FormData(form);
+        
+        const data = {
+            title: formData.get('title'),
+            message: formData.get('message'),
+            priority: formData.get('priority'),
+            target_audience: 'all'
+        };
+        
+        fetch('/create_announcement', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(data.message);
+            location.reload();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error creating announcement');
+        });
+    }
+
+    function createOpportunity() {
+        const form = document.getElementById('opportunityForm');
+        const formData = new FormData(form);
+        
+        const data = {
+            title: formData.get('title'),
+            type: formData.get('type'),
+            organizer: formData.get('organizer'),
+            description: formData.get('description'),
+            deadline: formData.get('deadline'),
+            is_urgent: formData.get('is_urgent') === 'on'
+        };
+        
+        fetch('/create_opportunity', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(data.message);
+            location.reload();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error creating opportunity');
+        });
+    }
+
+    // Student Application Function
+    function applyOpportunity(id) {
+        if ('{{ role }}' !== 'student') {
+            alert('Only students can apply to opportunities');
+            return;
+        }
+        
+        const notes = prompt('Add a note to your application (optional):');
+        
+        fetch('/apply_opportunity', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                opportunity_id: id,
+                notes: notes || ''
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert('Error: ' + data.error);
+            } else {
+                alert('✅ ' + data.message);
+                // Update button state
+                const buttons = document.querySelectorAll(`button[onclick="applyOpportunity(${id})"]`);
+                buttons.forEach(button => {
+                    button.innerHTML = '<i class="fas fa-check"></i> Applied';
+                    button.classList.remove('btn-success');
+                    button.classList.add('btn-secondary');
+                    button.disabled = true;
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error submitting application');
+        });
+    }
+
+    // Coordinator View Applications
+    function viewApplications() {
+        if ('{{ role }}' !== 'coordinator' && '{{ role }}' !== 'admin') {
+            alert('Only coordinators can view applications');
+            return;
+        }
+        
+        fetch('/get_applications')
+            .then(response => response.json())
+            .then(applications => {
+                displayApplicationsModal(applications);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error loading applications');
+            });
+    }
+
+    // Display Applications in Modal
+    function displayApplicationsModal(applications) {
+        let html = `
+            <div class="modal fade" id="applicationsModal" tabindex="-1">
+                <div class="modal-dialog modal-xl">
+                    <div class="modal-content">
+                        <div class="modal-header bg-primary text-white">
+                            <h5 class="modal-title">
+                                <i class="fas fa-list"></i> Student Applications
+                                <span class="badge bg-warning ms-2">${applications.length} total</span>
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+        `;
+        
+        if (applications.length === 0) {
+            html += `
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i> No applications found.
+                </div>
+            `;
+        } else {
+            html += `
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Student</th>
+                                <th>Branch</th>
+                                <th>Opportunity</th>
+                                <th>Organizer</th>
+                                <th>Type</th>
+                                <th>Applied On</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            applications.forEach(app => {
+                const statusBadge = app.status === 'pending' ? 
+                    '<span class="badge bg-warning">Pending</span>' :
+                    app.status === 'approved' ? 
+                    '<span class="badge bg-success">Approved</span>' :
+                    '<span class="badge bg-danger">Rejected</span>';
+                
+                html += `
+                    <tr>
+                        <td><strong>${app.student_name}</strong></td>
+                        <td>${app.student_branch || 'Not specified'}</td>
+                        <td>${app.opportunity_title}</td>
+                        <td>${app.opportunity_organizer}</td>
+                        <td><span class="badge bg-info">${app.opportunity_type}</span></td>
+                        <td><small>${app.application_date}</small></td>
+                        <td>${statusBadge}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewApplicationDetails(${app.id}, '${app.student_name}', '${app.student_branch}', '${app.opportunity_title}', '${app.application_date}', '${app.status}', '${app.student_notes}')">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            ${app.status === 'pending' ? `
+                            <button class="btn btn-sm btn-success" onclick="updateApplicationStatus(${app.id}, 'approved')">
+                                <i class="fas fa-check"></i>
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="updateApplicationStatus(${app.id}, 'rejected')">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+        
+        html += `
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Add modal to body and show it
+        document.body.insertAdjacentHTML('beforeend', html);
+        const modal = new bootstrap.Modal(document.getElementById('applicationsModal'));
+        modal.show();
+        
+        // Remove modal from DOM after hide
+        document.getElementById('applicationsModal').addEventListener('hidden.bs.modal', function() {
+            this.remove();
+        });
+    }
+
+    // Update Application Status
+    function updateApplicationStatus(applicationId, status) {
+        if (!confirm(`Are you sure you want to ${status} this application?`)) {
+            return;
+        }
+        
+        fetch('/update_application_status', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                application_id: applicationId,
+                status: status
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert('✅ ' + data.message);
+            viewApplications(); // Refresh the view
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error updating application');
+        });
+    }
+
+    // View Application Details
+    function viewApplicationDetails(appId, studentName, branch, opportunity, date, status, notes) {
+        const statusColor = status === 'pending' ? 'warning' : status === 'approved' ? 'success' : 'danger';
+        
+        const detailsHtml = `
+            <div class="modal fade" id="applicationDetailsModal" tabindex="-1">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header bg-primary text-white">
+                            <h5 class="modal-title">Application Details</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="row">
+                                <div class="col-6"><strong>Student Name:</strong></div>
+                                <div class="col-6">${studentName}</div>
+                                
+                                <div class="col-6"><strong>Branch:</strong></div>
+                                <div class="col-6">${branch}</div>
+                                
+                                <div class="col-6"><strong>Opportunity:</strong></div>
+                                <div class="col-6">${opportunity}</div>
+                                
+                                <div class="col-6"><strong>Applied On:</strong></div>
+                                <div class="col-6">${date}</div>
+                                
+                                <div class="col-6"><strong>Status:</strong></div>
+                                <div class="col-6"><span class="badge bg-${statusColor}">${status}</span></div>
+                            </div>
+                            ${notes ? `
+                            <hr>
+                            <div class="row">
+                                <div class="col-12">
+                                    <strong>Student Notes:</strong>
+                                    <p class="mt-1 p-2 bg-light rounded">${notes}</p>
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.insertAdjacentHTML('beforeend', detailsHtml);
+        const modal = new bootstrap.Modal(document.getElementById('applicationDetailsModal'));
+        modal.show();
+        
+        document.getElementById('applicationDetailsModal').addEventListener('hidden.bs.modal', function() {
+            this.remove();
+        });
+    }
+
+    // Load notification count for coordinators
+    function loadNotificationCount() {
+        if ('{{ role }}' === 'coordinator' || '{{ role }}' === 'admin') {
+            fetch('/get_notification_count')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.count > 0) {
+                        const applicationsBtn = document.querySelector('button[onclick="viewApplications(); markNotificationsAsRead();"]');
+                        if (applicationsBtn) {
+                            let badge = applicationsBtn.querySelector('.application-badge');
+                            if (!badge) {
+                                badge = document.createElement('span');
+                                badge.className = 'badge bg-danger application-badge ms-1';
+                                applicationsBtn.querySelector('i').after(badge);
+                            }
+                            badge.textContent = data.count;
+                        }
+                    }
+                });
+        }
+    }
+
+    // Mark notifications as read
+    function markNotificationsAsRead() {
+        if ('{{ role }}' === 'coordinator' || '{{ role }}' === 'admin') {
+            fetch('/mark_notifications_read', {method: 'POST'});
+        }
+    }
+
+    // Student Functions
+    function showMyApplications() {
+        alert("My Applications feature - This would show all applications submitted by the student.");
+    }
+
+    // Enter key support for AI search
+    document.getElementById('aiSearchInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            processNaturalLanguageQuery();
+        }
+    });
+    </script>
+</body>
+</html>
